@@ -1,157 +1,238 @@
-# PDF-to-Lecture
+# LumiNote — Turn PDFs into Interactive Learning Experiences
 
-PDF-to-Lecture (LumiNote) turns a PDF into a cited, interactive learning workspace. It ingests text or scanned documents in the background, builds a local vector index, and creates a structured lecture, study guide, source-grounded Q&A experience, and scored quiz. The application works without an API key and retains Gemini behind a provider boundary for optional model-backed generation.
+**LumiNote** is a document intelligence and learning platform that transforms PDFs into structured lectures, source-cited answers, study guides, and interactive quizzes.
 
-## Demo
+It supports both text-based and scanned PDFs, processes documents asynchronously, and uses a local retrieval pipeline to keep learning outputs grounded in the original document. The default workflow runs without an external API key, with an optional Gemini integration behind a provider abstraction.
 
-Start the application, open `http://localhost:5173`, and upload [`examples/learning-science-demo.pdf`](examples/learning-science-demo.pdf). Within a few seconds you can navigate its lecture, ask “Why is retrieval practice useful?”, generate simpler explanations, and complete a cited quiz.
+---
 
-## Problem
+## Key Features
 
-Long documents are difficult to turn into an active study routine. A generic LLM summary loses source location and makes unsupported answers hard to detect. PDF-to-Lecture keeps page-level provenance throughout ingestion and reuses one retrieval layer for every learning mode.
+- **PDF Ingestion & OCR:** Validated PDF uploads, scanned-document OCR fallback, duplicate detection, and page-level metadata.
+- **Document Intelligence:** Page-aware, heading-sensitive text chunking with configurable overlap.
+- **Local Retrieval Pipeline:** Deterministic 384-dimensional feature-hash vectors, cosine similarity, and lexical relevance scoring.
+- **Interactive Lectures:** Structured lessons with simpler explanations, examples, analogies, and deeper explanations.
+- **Grounded Document Q&A:** Answers supported by retrieved document passages, with page-level citations and insufficient-evidence handling.
+- **Automated Study Materials:** Generates structured study guides and scored quizzes.
+- **Asynchronous Processing:** Background ingestion with job status polling and Server-Sent Events.
+- **Persistence & Caching:** SQLite-backed document storage, artifact caching, and operational metrics.
+- **Engineering & Testing:** Pytest suite, evaluation benchmarks, Docker Compose, and GitHub Actions CI.
 
-## Features
+---
 
-- Secure, bounded PDF upload with magic-byte validation, filename sanitization, OCR fallback, SHA-256 duplicate detection, and page metadata
-- Page-aware, heading-sensitive chunking with configurable size and overlap
-- Dependency-free local vector index with similarity thresholding and page citations
-- Background ingestion states plus polling and Server-Sent Event progress
-- Pydantic-validated lectures, study guides, quizzes, citations, and API requests
-- Lecture navigation and “simpler / example / analogy / deeper” explanations
-- Conversational document Q&A that declines unsupported questions
-- SQLite artifact caching and operation/retrieval metrics
-- Deterministic evaluation suite, integration tests, Docker Compose, and GitHub Actions CI
-- Responsive React interface designed for a clear 30-second product demo
+## The Problem
 
-## Architecture
+Reading lengthy PDFs and converting them into useful study material takes time. Generic summaries can lose important context, while unsupported answers make it difficult to trust the results.
+
+LumiNote addresses this by preserving document structure and page-level source information throughout ingestion and retrieval. The same retrieval pipeline powers lectures, study guides, quizzes, and document-based Q&A.
+
+## How It Works
 
 ```mermaid
-flowchart LR
-  PDF --> Validate --> Extract[PDF extraction / OCR]
-  Extract --> Chunk[Page-aware chunks]
-  Chunk --> Vector[Local vector index]
-  Vector --> Store[(SQLite)]
-  Store --> Retrieve[Similarity retrieval]
-  Retrieve --> Learn[Lecture / Guide / Q&A / Quiz]
-  Learn --> UI[React workspace + citations]
+flowchart TD
+    A[Upload PDF] --> B[Validation and Deduplication]
+    B --> C[Text Extraction / OCR]
+    C --> D[Page-aware Chunking]
+    D --> E[Local Vector Index]
+    E --> F[Similarity Retrieval]
+    F --> G[Evidence-grounded Learning]
+    G --> H[Interactive React Workspace]
 ```
 
-FastAPI routes are thin adapters over ingestion, retrieval, storage, and learning services. SQLite and an in-process worker pool are appropriate for a portable single-instance demo; their interfaces make a durable queue or hosted vector store a future deployment choice. See [the architecture document](docs/architecture.md) for flows, caching, failure behavior, and security boundaries.
+FastAPI routes delegate to separate ingestion, retrieval, storage, and learning services. SQLite stores documents, chunks, vectors, and generated artifacts.
 
-## AI and retrieval pipeline
+For more implementation details, see [Architecture](docs/architecture.md).
 
-The chunker preserves page, section, index, and source text. A deterministic 384-dimensional signed feature hash embeds chunks locally. Retrieval combines cosine similarity with lexical overlap, applies `top_k` and a minimum score, and passes only matching evidence into learning outputs. Citations are built from the retrieved chunk metadata. If nothing meets the threshold, Q&A explicitly reports insufficient evidence.
+## AI & Retrieval Pipeline
 
-This is real retrieval-augmented application infrastructure but not a claim that feature hashing outperforms neural embeddings. The `LLMProvider` interface and existing Gemini adapter isolate model calls so a schema-constrained generator can be introduced without coupling API routes to one vendor.
+LumiNote uses a lightweight local retrieval approach:
 
-## Evaluation
+1. **Chunking:** Extracted content is divided into page-aware chunks while retaining section and source metadata.
+2. **Vectorization:** A deterministic signed feature-hashing algorithm produces 384-dimensional vectors.
+3. **Retrieval:** Cosine similarity is combined with lexical overlap to rank relevant chunks.
+4. **Evidence Selection:** A configurable relevance threshold filters weak matches.
+5. **Learning Generation:** Retrieved evidence is used to construct lectures, study guides, quizzes, and answers.
+6. **Citation Handling:** Source metadata is retained so outputs can reference their originating pages.
 
-Run `python -m evaluation.evaluate`. Results measured on September 10, 2026 in the local development environment:
+The default implementation is extractive and does not depend on an external LLM. An `LLMProvider` abstraction and optional Gemini adapter provide a foundation for future model-backed generation.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Backend | Python, FastAPI, Pydantic |
+| Frontend | React 19, Vite, Tailwind CSS |
+| Database | SQLite |
+| Document Processing | pdfplumber, PyMuPDF, Tesseract |
+| Retrieval | Feature Hashing, Cosine Similarity |
+| Optional AI Integration | Google Gemini |
+| Text-to-Speech | Edge TTS, gTTS |
+| Testing | pytest |
+| Deployment & CI | Docker, Docker Compose, GitHub Actions |
+
+## Evaluation & Performance
+
+The project includes a versioned benchmark for testing retrieval quality, citation accuracy, answer criteria, and retrieval latency.
+
+Results recorded on September 10, 2026:
 
 | Metric | Result |
-| --- | ---: |
+|---|---:|
 | Retrieval Hit@3 | 1.00 (3/3) |
-| Top citation accuracy | 1.00 (3/3) |
-| Answer-criteria pass rate | 1.00 (3/3) |
-| Median retrieval latency | 0.114 ms |
+| Top Citation Accuracy | 1.00 (3/3) |
+| Answer Criteria Pass Rate | 1.00 (3/3) |
+| Median Retrieval Latency | 0.114 ms |
 
-The versioned benchmark is intentionally small and transparent. It is a regression smoke test over the three-page demo, not a statistically meaningful claim about general document Q&A. No LLM judge or fabricated production data is used.
+A separate local performance snapshot, based on seven warm runs over the demo document:
 
-## Performance snapshot
+| Operation | Median Time |
+|---|---:|
+| Extraction, chunking & embedding | 11.98 ms |
+| Grounded lecture construction | 1.44 ms |
 
-Seven local warm runs over the three-page demo measured 11.98 ms median extraction/chunking/embedding time and 1.44 ms median grounded lecture construction. OCR, network TTS, filesystem state, document complexity, and hardware materially change these values; they are a reproducible baseline, not a throughput guarantee.
+**Evaluation note:** These results are from a small, three-question demonstration benchmark. They are intended as regression checks, not claims of general-purpose RAG accuracy or production throughput.
 
-## Tech stack
+## Getting Started
 
-- Python, FastAPI, Pydantic, SQLite
-- pdfplumber, PyMuPDF, Tesseract/pytesseract
-- deterministic feature-hash vectors and cosine retrieval
-- optional Gemini adapter; optional Edge TTS/gTTS retained from the original prototype
-- React 19, Vite, Tailwind CSS, Axios, Lucide
-- pytest, Docker Compose, GitHub Actions
+### Prerequisites
 
-## API
+- Python 3.9+
+- Node.js 22+
+- Tesseract OCR (optional, for scanned PDFs)
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `POST` | `/documents` | Validate, deduplicate, and enqueue a PDF |
-| `GET` | `/documents` | Recent document library |
-| `GET` | `/documents/{id}/status` | Job state and progress |
-| `GET` | `/documents/{id}/events` | SSE processing updates |
-| `GET` | `/documents/{id}/lecture` | Structured cited lecture |
-| `GET` | `/documents/{id}/study-guide` | Reusable study guide |
-| `POST` | `/documents/{id}/ask` | Grounded answer with citations |
-| `GET` | `/documents/{id}/quiz` | Cited multiple-choice quiz |
-| `POST` | `/documents/{id}/explain` | Reframe a lecture section |
-| `GET` | `/metrics` | Aggregate operational metrics |
-| `GET` | `/health` | Service health |
+### 1. Clone the repository
 
-Interactive OpenAPI documentation is available at `http://localhost:8000/docs`.
+```bash
+git clone https://github.com/bhoomiguptaaa/luminote.git
+cd luminote
+```
 
-## Running locally
-
-Requirements: Python 3.9+, Node 22+, and Tesseract only if OCR is enabled.
+### 2. Set up the backend
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+
 pip install -r backend/requirements.txt
 cp backend/.env.example .env
+
 uvicorn backend.main:app --reload --port 8000
 ```
 
-In another terminal:
+### 3. Set up the frontend
+
+Open another terminal:
 
 ```bash
 cd frontend
+
 npm ci
 cp .env.example .env
+
 npm run dev
 ```
 
-The default path requires no Gemini key. Set `GEMINI_API_KEY` only when extending the optional provider integration. Keep TTS disabled unless using the retained legacy narration code.
+### 4. Launch the application
 
-## Docker
+Open:
+
+- **Application:** http://localhost:5173
+- **API Documentation:** http://localhost:8000/docs
+
+Upload the included demo document at `examples/learning-science-demo.pdf` to explore the learning workflow.
+
+The default workflow does not require a Gemini API key.
+
+## Running with Docker
 
 ```bash
 docker compose up --build
 ```
 
-Open `http://localhost:5173`; the API and Swagger UI run on port 8000. SQLite data persists in the named `app-data` volume.
+The frontend runs on port `5173`, and the backend API runs on port `8000`. SQLite data persists through the configured Docker volume.
 
-## Testing
+## Running Tests
 
 ```bash
 source .venv/bin/activate
+
 python -m pytest backend/tests -q
 python -m evaluation.evaluate
+
 npm --prefix frontend run build
 ```
 
-The suite includes chunking, PDF cleanup, retrieval rejection/ranking, citation construction, artifact caching, request validation, and a real PDF ingestion-to-Q&A API flow.
+The test suite covers document chunking, PDF processing, retrieval ranking and rejection, citation construction, artifact caching, API validation, and document ingestion-to-Q&A integration.
 
-## Project structure
+## API Overview
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/documents` | Upload and process a PDF |
+| GET | `/documents` | Retrieve document library |
+| GET | `/documents/{id}/status` | Check processing status |
+| GET | `/documents/{id}/events` | Stream processing updates |
+| GET | `/documents/{id}/lecture` | Retrieve structured lecture |
+| GET | `/documents/{id}/study-guide` | Retrieve study guide |
+| POST | `/documents/{id}/ask` | Ask document-based questions |
+| GET | `/documents/{id}/quiz` | Generate a cited quiz |
+| POST | `/documents/{id}/explain` | Generate alternative explanations |
+| GET | `/metrics` | Retrieve operational metrics |
+| GET | `/health` | Check service health |
+
+## Project Structure
 
 ```text
-backend/        FastAPI API, ingestion, retrieval, learning, provider, storage
-frontend/       React learning workspace
-evaluation/     Versioned RAG benchmark and runner
-examples/       Upload-ready demo PDF and editable source
-docs/           Architecture and engineering decisions
-.github/        CI build and test workflow
+luminote/
+├── backend/
+│   ├── main.py
+│   ├── ingestion.py
+│   ├── chunking.py
+│   ├── retrieval.py
+│   ├── learning.py
+│   ├── storage.py
+│   ├── models.py
+│   ├── provider.py
+│   └── tests/
+├── frontend/
+│   └── src/
+├── evaluation/
+├── examples/
+├── docs/
+├── .github/workflows/
+├── Dockerfile
+├── docker-compose.yml
+└── README.md
 ```
 
-## Design decisions
+## Engineering Decisions
 
-- **Local vectors first:** zero credentials and deterministic evaluation are more useful here than an unneeded external dependency.
-- **Small workflow, not agent theater:** analyzer/chunker, retriever, and learning service have clear responsibilities without a multi-agent framework.
-- **Cache by content identity:** SHA-256 deduplication and document-scoped artifacts avoid duplicate compute; changing bytes creates a new namespace.
-- **Truthful observability:** model/token fields exist for provider calls, while local operations report zero tokens instead of invented usage or cost.
+- **Local-first retrieval:** Avoids mandatory API credentials and makes the default workflow reproducible.
+- **Modular architecture:** Separates ingestion, retrieval, learning, storage, and API responsibilities.
+- **Content-based deduplication:** Uses SHA-256 document hashes to avoid unnecessary repeated processing.
+- **Evidence-based answers:** Rejects unsupported questions instead of presenting weak matches as reliable answers.
+- **Explicit observability:** Tracks operational metrics without inventing token usage or cost estimates.
 
-## Limitations
+## Current Limitations
 
-Jobs are not durable across process restarts, SQLite is single-instance storage, heading detection is heuristic, the local embedding is lexical rather than neural, and generated learning artifacts are currently extractive. There is no authentication, tenant isolation, rate limiting, malware scanning, or hosted object storage. Do not expose this demo directly to untrusted public uploads without those controls.
+LumiNote is currently designed as a local, single-instance showcase application.
 
-## Future work
+- Background jobs are not durable across process restarts.
+- SQLite is intended for single-instance storage.
+- The local feature-hash embedding is lexical rather than neural.
+- Learning artifacts are currently extractive by default.
+- Authentication, tenant isolation, rate limiting, malware scanning, and hosted object storage are not implemented.
 
-Add schema-constrained model generation plus a groundedness verification pass, expand the independently labeled evaluation set, persist jobs in a durable queue for multi-instance deployment, and add authenticated document ownership.
+The application should not be exposed directly to untrusted public uploads without additional security controls.
+
+## Future Improvements
+
+- Schema-constrained LLM-generated learning content.
+- Groundedness verification for generated responses.
+- Larger independently labeled retrieval evaluation datasets.
+- Durable background job processing.
+- Authenticated document ownership and multi-user support.
+
+---
+
+**Built with Python, FastAPI, React, and a local-first document retrieval pipeline.**
